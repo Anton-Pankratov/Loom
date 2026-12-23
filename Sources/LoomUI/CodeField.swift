@@ -416,7 +416,7 @@ final class CodeFieldLayer: LoomLayer, LoomKeyFieldLayer {
     func paste() {
         guard !locked, !isBusy, let items = NSPasteboard.general.pasteboardItems else { return }
         for item in items {
-            let digits = (item.string(forType: .string) ?? "").compactMap { $0.unicodeScalars.first?.properties.generalCategory == .decimalNumber ? $0.wholeNumberValue : nil }
+            let digits = LoomCodeEntry.digits(in: item.string(forType: .string) ?? "")
             guard !digits.isEmpty else { continue }
             insert(digits)
             return
