@@ -47,15 +47,8 @@ public enum LoomColorPickerPalette {
     public static var clear: CGColor { NSColor.clear.cgColor }
 }
 
-package enum LoomDeviceColor {
-    package static func shaded(_ color: CGColor, brightness change: (CGFloat) -> CGFloat) -> (color: CGColor, shade: CGColor) {
-        let normal = NSColor(cgColor: color) ?? .white
-        let device = normal.usingColorSpace(.deviceRGB) ?? normal
-        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-        device.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-        let shade = NSColor(hue: hue, saturation: saturation, brightness: change(brightness), alpha: alpha)
-        return (device.cgColor, shade.cgColor)
-    }
+public enum LoomMainScreen {
+    public static var scale: CGFloat? { NSScreen.main?.backingScaleFactor }
 }
 
 public enum LoomMotionPreferences {

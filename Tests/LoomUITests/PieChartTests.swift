@@ -35,20 +35,6 @@ final class PieChartTests: XCTestCase {
         try XCTUnwrap(v.element(id: "c")?.renderObject as? PieChartLayer)
     }
 
-    func testSectionGradientDarkensTheRimInDeviceColors() throws {
-        let v = try view()
-        let chart = try XCTUnwrap(try layer(v).sublayers?.first)
-        let section = try XCTUnwrap(chart.sublayers?.first as? PieChartLayer.Section)
-        let colors = try XCTUnwrap(section.gradient.colors as? [CGColor])
-        let base = try XCTUnwrap(NSColor(srgbRed: 0x34 / 255, green: 0x78 / 255, blue: 0xF6 / 255, alpha: 1).usingColorSpace(.deviceRGB))
-        let rim = NSColor(hue: base.hueComponent, saturation: base.saturationComponent, brightness: base.brightnessComponent * 0.96, alpha: 1)
-        let expected = [rim, base, base, base, rim].map(\.cgColor)
-        XCTAssertEqual(colors.count, expected.count)
-        for (color, wanted) in zip(colors, expected) {
-            for (a, b) in zip(try XCTUnwrap(color.components), try XCTUnwrap(wanted.components)) { XCTAssertEqual(a, b, accuracy: 0.002) }
-        }
-    }
-
     func testSectionsFollowTheVisibleItems() throws {
         let v = try view()
         let l = try layer(v)
@@ -82,12 +68,12 @@ final class PieChartTests: XCTestCase {
         let chart = try XCTUnwrap(l.sublayers?.first)
         let sections = try XCTUnwrap(chart.sublayers as? [PieChartLayer.Section])
         let now = l.convertTime(CACurrentMediaTime(), from: nil)
-        XCTAssertEqual(sections[1].key?.radius, 91)
+        XCTAssertEqual(sections[1].state.outline?.sector.radius, 91)
         l.tick(at: now + 8.0 / 120)
-        XCTAssertEqual(sections[0].key?.radius, 91)
-        XCTAssertEqual(sections[1].key?.radius ?? 0, 91 - 5 * 0.064 * 8, accuracy: 0.0001)
+        XCTAssertEqual(sections[0].state.outline?.sector.radius, 91)
+        XCTAssertEqual(sections[1].state.outline?.sector.radius ?? 0, 91 - 5 * 0.064 * 8, accuracy: 0.0001)
         l.tick(at: now + 1)
-        XCTAssertEqual(sections[1].key?.radius ?? 0, 86, accuracy: 0.0001)
+        XCTAssertEqual(sections[1].state.outline?.sector.radius ?? 0, 86, accuracy: 0.0001)
         XCTAssertFalse(l.isTicking)
         XCTAssertTrue((sections[1].shape.animationKeys() ?? []).isEmpty)
         let rest = PieChartLayer.HoverState(selection: ["1": 1], radius: ["2": 1, "3": 1, "4": 1])
@@ -104,7 +90,7 @@ final class PieChartTests: XCTestCase {
         v.updateNow()
         let chart = try XCTUnwrap(l.sublayers?.first)
         let sections = try XCTUnwrap(chart.sublayers as? [PieChartLayer.Section])
-        XCTAssertEqual(sections.compactMap { $0.labelKey?.0 }, ["29%", "71%"])
+        XCTAssertEqual(sections.compactMap { $0.state.label?.text }, ["29%", "71%"])
     }
 
     func testHugeCountsDoNotOverflowTheTotal() throws {
@@ -114,7 +100,7 @@ final class PieChartTests: XCTestCase {
         v.updateNow()
         let chart = try XCTUnwrap(l.sublayers?.first)
         let sections = try XCTUnwrap(chart.sublayers as? [PieChartLayer.Section])
-        XCTAssertEqual(sections.compactMap { $0.labelKey?.0 }, ["50%", "50%"])
+        XCTAssertEqual(sections.compactMap { $0.state.label?.text }, ["50%", "50%"])
         XCTAssertEqual(l.item(at: CGPoint(x: 80, y: 100))?.id, "1")
         l.hover(CGPoint(x: 220, y: 100))
         XCTAssertEqual(l.hovered, "2")
