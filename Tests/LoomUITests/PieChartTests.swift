@@ -35,6 +35,20 @@ final class PieChartTests: XCTestCase {
         try XCTUnwrap(v.element(id: "c")?.renderObject as? PieChartLayer)
     }
 
+    func testSectionGradientDarkensTheRimInDeviceColors() throws {
+        let v = try view()
+        let chart = try XCTUnwrap(try layer(v).sublayers?.first)
+        let section = try XCTUnwrap(chart.sublayers?.first as? PieChartLayer.Section)
+        let colors = try XCTUnwrap(section.gradient.colors as? [CGColor])
+        let base = try XCTUnwrap(NSColor(srgbRed: 0x34 / 255, green: 0x78 / 255, blue: 0xF6 / 255, alpha: 1).usingColorSpace(.deviceRGB))
+        let rim = NSColor(hue: base.hueComponent, saturation: base.saturationComponent, brightness: base.brightnessComponent * 0.96, alpha: 1)
+        let expected = [rim, base, base, base, rim].map(\.cgColor)
+        XCTAssertEqual(colors.count, expected.count)
+        for (color, wanted) in zip(colors, expected) {
+            for (a, b) in zip(try XCTUnwrap(color.components), try XCTUnwrap(wanted.components)) { XCTAssertEqual(a, b, accuracy: 0.002) }
+        }
+    }
+
     func testSectionsFollowTheVisibleItems() throws {
         let v = try view()
         let l = try layer(v)

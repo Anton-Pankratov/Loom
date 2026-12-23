@@ -1,5 +1,6 @@
-import AppKit
+import Foundation
 import LoomCore
+import LoomCoreAnimationCA
 
 final class PieChartLayer: LoomLayer {
     typealias Model = PieChartModel<CGColor, LoomCoreTextBackend.Label, CGImage>
@@ -68,12 +69,7 @@ final class PieChartLayer: LoomLayer {
             if stroke.lineWidth != strokeWidth { stroke.lineWidth = strokeWidth }
             if color != c {
                 color = c
-                let normal = NSColor(cgColor: c) ?? .white
-                let device = normal.usingColorSpace(.deviceRGB) ?? normal
-                var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-                device.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-                let darker = NSColor(hue: hue, saturation: saturation, brightness: PieChartSectionPlan.darkenedBrightness(brightness), alpha: alpha).cgColor
-                let n = device.cgColor
+                let (n, darker) = LoomDeviceColor.shaded(c, brightness: PieChartSectionPlan.darkenedBrightness)
                 gradient.colors = [darker, n, n, n, darker]
             }
             shape.path = path
@@ -199,7 +195,7 @@ final class PieChartLayer: LoomLayer {
         redraw()
     }
 
-    static var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var reduceMotion: () -> Bool = { LoomMotionPreferences.reduceMotion }
 
     private var countUp = PieChartCountUp()
     private var countGeneration = 0
