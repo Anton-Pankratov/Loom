@@ -23,6 +23,13 @@ struct CodeHandle {
     }
 }
 
+extension Array {
+    init(_ blank: Element, room: Int, _ fill: (inout [Element]) -> Int) {
+        self.init(repeating: blank, count: room)
+        removeLast(room - fill(&self))
+    }
+}
+
 extension NSRange {
     init(_ span: LoomCodeSpan) { self.init(location: span.location, length: span.length) }
 }
@@ -108,6 +115,6 @@ struct CodeBuffer {
     func unit(clicks: Int, at offset: Int) -> NSRange { NSRange(handle.use { loom_code_buffer_unit($0, max(0, clicks), offset) }) }
 
     func matchingBrackets(ignoring isIgnored: (Int) -> Bool) -> (Int, Int)? {
-        CodeTyping.brackets(ignoring: isIgnored) { context, ignores in handle.use { loom_code_buffer_brackets($0, context, ignores) } }
+        CodeTyping.brackets(ignoring: isIgnored) { search, ignored in handle.use { loom_code_buffer_brackets($0, search, ignored) } }
     }
 }

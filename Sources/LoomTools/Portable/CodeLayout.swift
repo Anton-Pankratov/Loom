@@ -57,26 +57,22 @@ struct CodeLayout {
     }
 
     func pieces(ofRow row: Int) -> [(range: Range<Int>, x: CGFloat)] {
-        let pieces = [LoomCodePiece](unsafeUninitializedCapacity: max(1, rows[row].range.count)) { pieces, count in
-            count = pieces.baseAddress.map { start in rows.handle.use { loom_code_layout_pieces($0, row, start, pieces.count) } } ?? 0
-        }
+        let pieces = Array(LoomCodePiece(), room: rows[row].range.count) { pieces in rows.handle.use { loom_code_layout_pieces($0, row, &pieces, pieces.count) } }
         return pieces.map { ($0.start..<$0.end, $0.x) }
     }
 
     func frames(of range: NSRange, from first: Int, to last: Int, spansBreaks: Bool = true) -> [CGRect] {
         guard range.length > 0, first <= last else { return [] }
         let first = max(0, first), last = min(last, rows.count - 1)
-        let frames = [LoomCodeFrame](unsafeUninitializedCapacity: max(1, last - first + 1)) { frames, count in
-            count = frames.baseAddress.map { start in
-                rows.handle.use { loom_code_layout_frames($0, range.location, range.length, first, max(first, last), spansBreaks, start, frames.count) }
-            } ?? 0
+        let frames = Array(LoomCodeFrame(), room: max(1, last - first + 1)) { frames in
+            rows.handle.use { loom_code_layout_frames($0, range.location, range.length, first, max(first, last), spansBreaks, &frames, frames.count) }
         }
         return frames.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
     }
 
     func string(_ range: Range<Int>) -> String {
-        let text = [UInt8](unsafeUninitializedCapacity: max(1, range.count * 3)) { text, count in
-            count = text.baseAddress.map { start in rows.handle.use { loom_code_layout_string($0, range.lowerBound, range.upperBound, start, text.count) } } ?? 0
+        let text = Array(0, room: range.count * 3) { text in
+            rows.handle.use { loom_code_layout_string($0, range.lowerBound, range.upperBound, &text, text.count) }
         }
         return String(decoding: text, as: UTF8.self)
     }

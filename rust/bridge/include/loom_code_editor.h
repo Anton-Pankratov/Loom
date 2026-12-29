@@ -10,7 +10,7 @@ typedef struct { LoomBridgeAnswer text; LoomCodeSpan range, selection; bool repl
 typedef struct { size_t line, start, end; bool first; } LoomCodeRow;
 typedef struct { size_t start, end; double x; } LoomCodePiece;
 typedef struct { double x, y, width, height; } LoomCodeFrame;
-typedef bool (*LoomCodeIgnores)(const void *_Nonnull context, size_t offset);
+typedef struct { size_t index, at, depth; uint8_t step; } LoomCodeBrackets;
 
 LoomBridgeAnswer loom_code_copy(uint64_t id);
 
@@ -23,11 +23,11 @@ LoomCodeSpan loom_code_buffer_unit(uint64_t id, size_t clicks, intptr_t offset);
 LoomCodeSpan loom_code_buffer_content(uint64_t id, intptr_t offset);
 size_t loom_code_buffer_line(uint64_t id, intptr_t offset);
 size_t loom_code_buffer_line_start(uint64_t id, intptr_t line);
-LoomCodeSpan loom_code_buffer_brackets(uint64_t id, const void *_Nonnull context, LoomCodeIgnores _Nonnull ignores);
+LoomCodeBrackets loom_code_buffer_brackets(uint64_t id, LoomCodeBrackets search, bool ignored);
 
 LoomCodeEdit loom_code_typing(uint8_t syntax, uint8_t action, const uint16_t *_Nonnull text, size_t count, intptr_t location, intptr_t length,
                               const uint8_t *_Nonnull typed, size_t size);
-LoomCodeSpan loom_code_typing_brackets(const uint16_t *_Nonnull text, size_t count, intptr_t caret, const void *_Nonnull context, LoomCodeIgnores _Nonnull ignores);
+LoomCodeBrackets loom_code_typing_brackets(const uint16_t *_Nonnull text, size_t count, intptr_t caret, LoomCodeBrackets search, bool ignored);
 intptr_t loom_code_snippet_caret(const uint8_t *_Nonnull snippet, size_t length);
 
 LoomBridgeAnswer loom_code_layout_new(uint64_t buffer, double width, double advance);

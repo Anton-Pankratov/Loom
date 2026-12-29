@@ -7693,11 +7693,8 @@ macro_rules! control_calls {
 }
 
 use crate::code_editor as code;
-use std::ffi::c_void;
 
 numbers!(code::Span code::Piece code::Frame);
-
-type Ignores = extern "C" fn(*const c_void, usize) -> bool;
 
 fn code_text<R>(text: *const u8, length: usize, failed: R, work: impl FnOnce(&str) -> R) -> R {
     lend(text, length, |text| match text.map(str::from_utf8) {
@@ -7719,14 +7716,13 @@ control_calls! {
     fn loom_code_buffer_content(id:u64,offset:isize) -> code::Span = code::Span::default(), code::content(id, offset);
     fn loom_code_buffer_line(id:u64,offset:isize) -> usize = 0, code::line(id, offset);
     fn loom_code_buffer_line_start(id:u64,line:isize) -> usize = 0, code::line_start(id, line);
-    fn loom_code_buffer_brackets(id:u64,context:*const c_void,ignores:Ignores) -> code::Span = code::Span::default(),
-        code::brackets(id, |offset| ignores(context, offset));
+    fn loom_code_buffer_brackets(id:u64,search:code::Brackets,ignored:bool) -> code::Brackets = code::NO_BRACKETS, code::brackets(id, search, ignored);
     fn loom_code_typing(syntax:u8,action:u8,text:*const u16,count:usize,location:isize,length:isize,typed:*const u8,size:usize) -> code::Edit = code::NO_EDIT,
         code_text(typed, size, code::NO_EDIT, |typed| lend(text, count, |text| {
             text.map_or(code::NO_EDIT, |text| code::typing(syntax, action, text, (location, length), typed))
         }));
-    fn loom_code_typing_brackets(text:*const u16,count:usize,caret:isize,context:*const c_void,ignores:Ignores) -> code::Span = code::Span::default(),
-        lend(text, count, |text| code::text_brackets(text.unwrap_or_default(), caret, |offset| ignores(context, offset)));
+    fn loom_code_typing_brackets(text:*const u16,count:usize,caret:isize,search:code::Brackets,ignored:bool) -> code::Brackets = code::NO_BRACKETS,
+        lend(text, count, |text| code::text_brackets(text.unwrap_or_default(), caret, search, ignored));
     fn loom_code_snippet_caret(snippet:*const u8,length:usize) -> isize = -1,
         code_text(snippet, length, -1, |snippet| loom_code_editor::CodeTyping::caret_in_inserted(snippet).map_or(-1, |caret| caret as isize));
     fn loom_code_layout_new(buffer:u64,width:f64,advance:f64) -> LoomBridgeAnswer = FAILED_ANSWER, code::layout(buffer, width, advance);

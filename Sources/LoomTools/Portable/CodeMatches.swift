@@ -17,10 +17,10 @@ struct CodeMatches {
     }
 
     private static func ranges(of handle: CodeHandle, count: Int) -> [NSRange] {
-        [NSRange](unsafeUninitializedCapacity: max(1, count)) { ranges, known in
-            known = ranges.baseAddress?.withMemoryRebound(to: LoomCodeSpan.self, capacity: count) { start in
-                handle.use { loom_code_matches_ranges($0, start, count) }
-            } ?? 0
+        Array(NSRange(), room: count) { ranges in
+            ranges.withUnsafeMutableBufferPointer { $0.withMemoryRebound(to: LoomCodeSpan.self) { spans in
+                spans.baseAddress.map { start in handle.use { loom_code_matches_ranges($0, start, count) } } ?? 0
+            } }
         }
     }
 }

@@ -29,10 +29,9 @@ struct CodeTyping {
 
     private func units(from start: Int = 0, to end: Int = .max) -> [UInt16] {
         let range = NSRange(location: start, length: max(0, min(end, source.length) - start))
-        return [UInt16](unsafeUninitializedCapacity: max(1, range.length)) { units, count in
-            if let start = units.baseAddress { source.getCharacters(start, range: range) }
-            count = range.length
-        }
+        var units = [UInt16](repeating: 0, count: range.length)
+        source.getCharacters(&units, range: range)
+        return units
     }
 
     private func edit(_ action: Action, _ range: NSRange, _ typed: String = "") -> CodeEdit { edit(action, units(), syntax, range, typed) }
@@ -66,8 +65,8 @@ struct CodeTyping {
 
     func matchingBrackets(at caret: Int, ignoring isIgnored: (Int) -> Bool) -> (Int, Int)? {
         let start = max(0, caret - Self.bracketReach), near = units(from: start, to: caret + Self.bracketReach)
-        let pair = Self.brackets(ignoring: { isIgnored(start + $0) }) { context, ignores in
-            loom_code_typing_brackets(near, near.count, caret - start, context, ignores)
+        let pair = Self.brackets(ignoring: { isIgnored(start + $0) }) { search, ignored in
+            loom_code_typing_brackets(near, near.count, caret - start, search, ignored)
         }
         return pair.map { (start + $0.0, start + $0.1) }
     }
@@ -77,12 +76,9 @@ struct CodeTyping {
         return caret < 0 ? nil : caret
     }
 
-    static func brackets(ignoring isIgnored: (Int) -> Bool, _ find: (UnsafeRawPointer, @escaping LoomCodeIgnores) -> LoomCodeSpan) -> (Int, Int)? {
-        let pair = withoutActuallyEscaping(isIgnored) { isIgnored in
-            withUnsafePointer(to: isIgnored) { context in
-                find(context) { $0.assumingMemoryBound(to: ((Int) -> Bool).self).pointee($1) }
-            }
-        }
-        return pair.length > 0 ? (pair.location, pair.location + pair.length) : nil
+    static func brackets(ignoring isIgnored: (Int) -> Bool, _ step: (LoomCodeBrackets, Bool) -> LoomCodeBrackets) -> (Int, Int)? {
+        var search = step(LoomCodeBrackets(), false)
+        while search.step == 1 { search = step(search, isIgnored(search.at)) }
+        return search.step == 2 ? (search.index, search.at) : nil
     }
 }

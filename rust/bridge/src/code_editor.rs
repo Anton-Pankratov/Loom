@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use crate::{FAILED_ANSWER, LoomBridgeAnswer, bytes, find, keep, with};
-use loom_code_editor::{CodeBuffer, CodeChange, CodeLayout, CodeMatches, CodeTyping, Move, NsRange, Point, Syntax};
+use loom_code_editor::{BracketSearch, CodeBuffer, CodeChange, CodeLayout, CodeMatches, CodeTyping, Move, NsRange, Point, Syntax};
 use std::{
     any::Any,
     ops::Range,
@@ -72,6 +72,15 @@ pub struct Frame {
     height: f64,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Brackets {
+    index: usize,
+    at: usize,
+    depth: usize,
+    step: u8,
+}
+
 #[derive(Clone)]
 struct Document {
     buffer: CodeBuffer,
@@ -86,6 +95,8 @@ pub const NO_EDIT: Edit = Edit {
     ranged: false,
     selects: false,
 };
+
+pub const NO_BRACKETS: Brackets = Brackets { index: 0, at: 0, depth: 0, step: 3 };
 
 impl From<NsRange> for Span {
     fn from(range: NsRange) -> Self {
@@ -238,18 +249,35 @@ pub fn line_start(id: u64, line: isize) -> usize {
     read(id, |buffer| buffer.lines().offset(usize::try_from(line).unwrap_or(0)))
 }
 
-fn pair(found: Option<(usize, usize)>) -> Span {
-    found.map_or_else(Span::default, |(open, close)| (open..close).into())
+impl From<Brackets> for BracketSearch {
+    fn from(search: Brackets) -> Self {
+        match search.step {
+            0 => Self::Start,
+            1 => Self::Asks { index: search.index, at: search.at, depth: search.depth },
+            2 => Self::Found(search.index, search.at),
+            _ => Self::Missing,
+        }
+    }
 }
 
-pub fn brackets(id: u64, is_ignored: impl Fn(usize) -> bool) -> Span {
-    let kept = find::<Mutex<Document>>(id);
-    pair(kept.and_then(|kept| kept.lock().unwrap_or_else(PoisonError::into_inner).buffer.matching_brackets(is_ignored)))
+impl From<BracketSearch> for Brackets {
+    fn from(search: BracketSearch) -> Self {
+        match search {
+            BracketSearch::Start => Self::default(),
+            BracketSearch::Asks { index, at, depth } => Self { index, at, depth, step: 1 },
+            BracketSearch::Found(open, close) => Self { index: open, at: close, depth: 0, step: 2 },
+            BracketSearch::Missing => NO_BRACKETS,
+        }
+    }
 }
 
-pub fn text_brackets(text: &[u16], caret: isize, is_ignored: impl Fn(usize) -> bool) -> Span {
+pub fn brackets(id: u64, search: Brackets, is_ignored: bool) -> Brackets {
+    read(id, |buffer| Some(buffer.brackets(search.into(), is_ignored))).unwrap_or(BracketSearch::Missing).into()
+}
+
+pub fn text_brackets(text: &[u16], caret: isize, search: Brackets, is_ignored: bool) -> Brackets {
     let caret = clamped(caret, 0, text.len()).location;
-    pair(CodeTyping::new(text, Syntax::Loom).matching_brackets(caret, is_ignored))
+    CodeTyping::new(text, Syntax::Loom).brackets(caret, search.into(), is_ignored).into()
 }
 
 pub fn typing(kind: u8, action: u8, text: &[u16], place: (isize, isize), typed: &str) -> Edit {
@@ -403,10 +431,12 @@ mod tests {
     #[test]
     fn a_freed_object_answers_with_nothing() {
         let id = buffer(0, "()").id;
-        assert_eq!(brackets(id, |_| false).length, 1);
-        assert_eq!(brackets(id, |at| at == 0).length, 0);
+        let asked = brackets(id, Brackets::default(), false);
+        assert_eq!((asked.step, brackets(id, brackets(id, asked, false), false)), (1, Brackets { index: 0, at: 1, depth: 0, step: 2 }));
+        assert_eq!(brackets(id, asked, true).step, 3);
+        assert_eq!(brackets(id, Brackets { index: 9, at: usize::MAX, depth: 1, step: 1 }, false).step, 3);
         assert!(free(id));
-        assert_eq!((act(id, 5, 0, 0, false, "x").length, brackets(id, |_| false).length), (0, 0));
+        assert_eq!((act(id, 5, 0, 0, false, "x").length, brackets(id, Brackets::default(), false).step), (0, 3));
         assert!([layout(id, 9.0, 1.0), matches(id, "x"), text(id, 0, 0)].iter().all(|answer| answer.state != DONE));
     }
 }
