@@ -81,6 +81,9 @@ fn is_trail(unit: u16) -> bool {
 }
 
 fn count_characters(segment: &[u16]) -> usize {
+    if segment.iter().all(|&unit| unit < 128) {
+        return segment.len() - segment.windows(2).filter(|pair| *pair == [CR, 10]).count();
+    }
     loom_strings::characters(&string(segment)).count()
 }
 
