@@ -7694,7 +7694,7 @@ macro_rules! control_calls {
 
 use crate::code_editor as code;
 
-numbers!(code::Span code::Piece code::Frame);
+numbers!(code::Span code::Piece code::Frame code::Token code::Bar);
 
 fn code_text<R>(text: *const u8, length: usize, failed: R, work: impl FnOnce(&str) -> R) -> R {
     lend(text, length, |text| match text.map(str::from_utf8) {
@@ -7743,6 +7743,50 @@ control_calls! {
     fn loom_code_matches_replace(id:u64,buffer:u64,change:code::Change) -> usize = 0, code::rematch(id, buffer, change);
     fn loom_code_matches_ranges(id:u64,ranges:*mut code::Span,count:usize) -> usize = 0,
         lend_mut(ranges, count, |ranges| code::ranges(id, ranges.unwrap_or_default()));
+    fn loom_code_tokens_new(text:*const u16,count:usize,syntax:u8,libraries:*const u8,length:usize) -> LoomBridgeAnswer = FAILED_ANSWER,
+        code_text(libraries, length, REFUSED_ANSWER, |names| lend(text, count, |text| text.map_or(REFUSED_ANSWER, |text| code::tokens(text, syntax, names))));
+    fn loom_code_tokens_buffer(buffer:u64,syntax:u8,libraries:*const u8,length:usize) -> LoomBridgeAnswer = FAILED_ANSWER,
+        code_text(libraries, length, REFUSED_ANSWER, |names| code::buffer_tokens(buffer, syntax, names));
+    fn loom_code_tokens_replace(id:u64,buffer:u64,change:code::Change) -> () = (), code::replace_tokens(id, buffer, change);
+    fn loom_code_tokens_in(id:u64,start:usize,end:usize,tokens:*mut code::Token,count:usize) -> usize = 0,
+        lend_mut(tokens, count, |tokens| code::tokens_in(id, start, end, tokens.unwrap_or_default()));
+    fn loom_code_tokens_kind(id:u64,offset:isize) -> i8 = -1, code::token_kind(id, offset);
+    fn loom_code_highlight_new() -> LoomBridgeAnswer = FAILED_ANSWER, code::highlight();
+    fn loom_code_highlight_note(id:u64,location:isize,length:isize,delta:isize,syntax:u8) -> () = (), code::note_edit(id, (location, length), delta, syntax);
+    fn loom_code_highlight_discard(id:u64) -> () = (), code::discard_edits(id);
+    fn loom_code_highlight_all(id:u64,text:*const u16,count:usize,syntax:u8,libraries:*const u8,length:usize) -> code::Repaint = code::Repaint::default(),
+        code_text(libraries, length, code::Repaint::default(), |names| {
+            lend(text, count, |text| text.map_or_else(code::Repaint::default, |text| code::repaint_all(id, text, syntax, names)))
+        });
+    fn loom_code_highlight_change(id:u64,length:usize) -> code::Change = code::Change::default(), code::highlight_change(id, length);
+    fn loom_code_highlight_edit(id:u64,change:code::Change,text:*const u16,count:usize,syntax:u8,libraries:*const u8,length:usize) -> code::Repaint = code::Repaint::default(),
+        code_text(libraries, length, code::Repaint::default(), |names| {
+            lend(text, count, |text| text.map_or_else(code::Repaint::default, |text| code::repaint_edit(id, change, text, syntax, names)))
+        });
+    fn loom_code_highlight_json(id:u64,lines:u64,change:code::Change,text:*const u16,count:usize,syntax:u8) -> code::Repaint = code::Repaint::default(),
+        lend(text, count, |text| text.map_or_else(code::Repaint::default, |text| code::repaint_json_edit(id, lines, change, text, syntax)));
+    fn loom_code_highlight_tokens(id:u64,tokens:*mut code::Token,count:usize) -> usize = 0,
+        lend_mut(tokens, count, |tokens| code::repainted(id, tokens.unwrap_or_default()));
+    fn loom_code_lines_new() -> LoomBridgeAnswer = FAILED_ANSWER, code::lines();
+    fn loom_code_lines_state(id:u64) -> code::Lines = code::Lines::default(), code::lines_state(id);
+    fn loom_code_lines_rebuild(id:u64,text:*const u16,count:usize) -> () = (), lend(text, count, |text| code::rebuild_lines(id, text.unwrap_or_default()));
+    fn loom_code_lines_edit(id:u64,location:isize,length:isize,text:*const u16,count:usize,total:usize) -> bool = false,
+        lend(text, count, |text| text.is_some_and(|text| code::edit_lines(id, (location, length), text, total)));
+    fn loom_code_lines_line(id:u64,offset:isize) -> usize = 0, code::line_of(id, offset);
+    fn loom_code_lines_start(id:u64,line:isize) -> usize = 0, code::start_of_line(id, line);
+    fn loom_code_line_words(images:bool,line:*const u16,count:usize,limit:usize) -> LoomBridgeAnswer = FAILED_ANSWER,
+        lend(line, count, |line| line.map_or(REFUSED_ANSWER, |line| code::line_words(images, line, limit)));
+    fn loom_code_minimap(text:*const u16,count:usize,width:f64) -> code::Minimap = code::NO_MINIMAP,
+        lend(text, count, |text| text.map_or(code::NO_MINIMAP, |text| code::minimap(text, width)));
+    fn loom_code_minimap_bars(id:u64,bars:*mut code::Bar,count:usize) -> usize = 0,
+        lend_mut(bars, count, |bars| code::minimap_bars(id, bars.unwrap_or_default()));
+    fn loom_code_minimap_plan(lines:usize,width:f64,height:f64) -> code::Plan = code::Plan::default(), code::minimap_plan(lines, (width, height));
+    fn loom_code_minimap_mark(lines:usize,width:f64,height:f64,line:isize) -> code::Frame = code::Frame::default(),
+        code::minimap_mark(lines, (width, height), line);
+    fn loom_code_minimap_slider(lines:usize,width:f64,height:f64,document:f64,visible:code::Frame) -> code::Frame = code::Frame::default(),
+        code::minimap_slider(lines, (width, height), document, visible);
+    fn loom_code_minimap_scroll(lines:usize,width:f64,height:f64,point:f64,document:f64,visible:f64) -> f64 = 0.,
+        code::minimap_scroll(lines, (width, height), point, document, visible);
 }
 
 mod inline_media;

@@ -241,6 +241,7 @@ struct Scan {
     tokens: Vec<SynToken>,
 }
 
+#[derive(Clone)]
 struct Page {
     start: usize,
     tokens: Vec<CodeToken>,
@@ -262,6 +263,7 @@ pub struct Change {
 }
 
 /// The tokens of a text in pages of about 256 units, kept up to date edit by edit.
+#[derive(Clone)]
 pub struct CodeTokenPages {
     pub syntax: Syntax,
     pub libraries: HashSet<String>,
@@ -405,8 +407,13 @@ impl CodeTokenPages {
 
     pub fn tokens_in(&self, range: std::ops::Range<usize>) -> Vec<CodeToken> {
         let mut found = Vec::new();
+        self.visit_tokens(range, |token| found.push(token));
+        found
+    }
+
+    pub fn visit_tokens(&self, range: std::ops::Range<usize>, mut visit: impl FnMut(CodeToken)) {
         if self.pages.is_empty() {
-            return found;
+            return;
         }
         for page in &self.pages[self.page_index(range.start)..] {
             if page.start >= range.end {
@@ -417,10 +424,9 @@ impl CodeTokenPages {
                 if token.range.location + page.start >= range.end {
                     break;
                 }
-                found.push(token.moved(page.start));
+                visit(token.moved(page.start));
             }
         }
-        found
     }
 
     pub fn kind_at(&self, offset: usize) -> Option<Kind> {
@@ -627,6 +633,7 @@ pub struct CodeRepaint {
     pub tokens: Vec<CodeToken>,
 }
 
+#[derive(Clone, Copy)]
 enum PendingJson {
     None,
     Single { range: NsRange, delta: i64 },
@@ -634,6 +641,7 @@ enum PendingJson {
 }
 
 /// Which tokens to repaint after each edit of the text.
+#[derive(Clone)]
 pub struct CodeHighlight {
     pending_json: PendingJson,
     json_lines_are_independent: bool,
@@ -673,6 +681,11 @@ impl CodeHighlight {
             PendingJson::None => PendingJson::Single { range, delta: change_in_length },
             _ => PendingJson::Multiple,
         };
+    }
+
+    /// The range that changed since the last repaint.
+    pub fn edited(&self) -> Option<NsRange> {
+        self.pending_edit
     }
 
     pub fn discard_edits(&mut self) {
@@ -757,7 +770,7 @@ impl CodeHighlight {
         if changed_line.windows(2).any(|pair| pair == [92, 10]) || !lines.apply_edit(old_range, replacement, length) {
             return None;
         }
-        self.pending_json = PendingJson::None;
+        self.discard_edits();
         Some(CodeRepaint { range, tokens: json(changed_line) })
     }
 }

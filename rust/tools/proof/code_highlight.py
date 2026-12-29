@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description="Compare the Rust highlighter of the code editor with CodeHighlight.swift on the tokens of the .loom files of the repository and on seeded edits.")
+parser = argparse.ArgumentParser(description="Compare the Rust highlighter of the code editor with the CodeHighlight.swift it replaced, taken from the Git history, on the tokens of the .loom files of the repository and on seeded edits.")
 parser.add_argument("out", type=Path, help="directory for the build products and the two answers")
 parser.add_argument("--edits", type=int, default=40, help="edits of each file")
 parser.add_argument("--seed", type=int, default=4622)
@@ -17,7 +17,7 @@ out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 here = Path(__file__).resolve().parent / "code_highlight"
 repo = Path(__file__).resolve().parents[3]
-sources = repo / "Sources"
+REFERENCE = "f5111f743583cb3fb4219ea43e90f2e2fcdd8782"
 swift_program = out / "swift-highlight"
 rust_program = out / "target/release/examples/highlight_dump"
 rng = random.Random(args.seed)
@@ -34,24 +34,31 @@ def hexed(text):
     return text.encode("utf-8", "surrogatepass").hex() if text else "-"
 
 
+def reference(path):
+    source = subprocess.run(["git", "-C", repo, "show", f"{REFERENCE}:Sources/{path}"], check=True, capture_output=True).stdout
+    file = out / "reference" / Path(path).name
+    file.parent.mkdir(exist_ok=True)
+    file.write_bytes(source)
+    return file
+
+
 def build():
     swiftc = os.environ.get("SWIFTC", "swiftc")
     modules = out / "modules"
     modules.mkdir(exist_ok=True)
-    syntax = (sources / "LoomCompiler/Syntax.swift").read_text(encoding="utf-8").split("\n")
-    api = (sources / "LoomCompiler/SyntaxAPI.swift").read_text(encoding="utf-8").split("\n")
+    syntax = reference("LoomCompiler/Syntax.swift").read_text(encoding="utf-8").split("\n")
+    api = reference("LoomCompiler/SyntaxAPI.swift").read_text(encoding="utf-8").split("\n")
     head = next(i for i, line in enumerate(syntax) if line.startswith("indirect enum ExprAST"))
     tail = next(i for i, line in enumerate(api) if "public static func diagnose" in line)
     compiler = out / "compiler.swift"
-    # The lexer and the token functions of LoomCompiler, as the repository has them, without the compiler around them.
+    # The lexer and the token functions of LoomCompiler, as the reference has them, without the compiler around them.
     compiler.write_text((here / "compiler_head.swift").read_text(encoding="utf-8") + "\n".join(syntax[2:head]) + "\n" + "\n".join(line for line in api[2:tail] if not line.startswith("import")) + "\n}\n", encoding="utf-8")
     common = [swiftc, "-parse-as-library", "-package-name", "loom", "-suppress-warnings", "-module-cache-path", str(out / "cache")]
     subprocess.run([*common, "-emit-module", "-emit-module-path", modules / "LoomCompiler.swiftmodule", "-module-name", "LoomCompiler", "-c", compiler, "-o", modules / "compiler.o"], check=True)
-    subprocess.run([*common, "-emit-module", "-emit-module-path", modules / "LoomGeometry.swiftmodule", "-module-name", "LoomGeometry", "-c", sources / "LoomGeometry/PrefixEnd.swift", "-o", modules / "geometry.o"], check=True)
+    subprocess.run([*common, "-emit-module", "-emit-module-path", modules / "LoomGeometry.swiftmodule", "-module-name", "LoomGeometry", "-c", reference("LoomGeometry/PrefixEnd.swift"), "-o", modules / "geometry.o"], check=True)
     (out / "main.swift").write_text((here / "driver.swift").read_text(encoding="utf-8"), encoding="utf-8")
-    portable = sources / "LoomTools/Portable"
     subprocess.run([swiftc, "-O", "-package-name", "loom", "-suppress-warnings", "-module-cache-path", out / "cache", "-I", modules, out / "main.swift", here / "stub.swift",
-                    portable / "CodeHighlight.swift", portable / "LineOffsetIndex.swift", modules / "compiler.o", modules / "geometry.o", "-o", swift_program], check=True)
+                    reference("LoomTools/Portable/CodeHighlight.swift"), reference("LoomTools/Portable/LineOffsetIndex.swift"), modules / "compiler.o", modules / "geometry.o", "-o", swift_program], check=True)
     subprocess.run(["cargo", "build", "--release", "--locked", "-j", "4", "--manifest-path", repo / "rust/code-editor/Cargo.toml", "--example", "highlight_dump"],
                    env=dict(os.environ, CARGO_TARGET_DIR=str(out / "target")), check=True)
 

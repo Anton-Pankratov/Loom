@@ -74,7 +74,7 @@ final class CodeEditorChangeTests: XCTestCase {
             if code.length > 9000 { code.insert("", replacing: NSRange(location: 2000, length: 6000)) }
             if code.length < 1500 { code.insert(String(repeating: source, count: 2000 / source.utf16.count), replacing: NSRange(location: code.length / 2, length: 0)) }
             if let change = code.takeChange() {
-                tokens.replace(NSRange(location: change.location, length: change.removed), with: change.inserted, in: code.text)
+                tokens.replace(change, in: code)
                 layout.replace(change, in: code)
             } else {
                 XCTAssertTrue(before.utf16.elementsEqual(code.text.utf16))

@@ -34,6 +34,20 @@ extension NSRange {
     init(_ span: LoomCodeSpan) { self.init(location: span.location, length: span.length) }
 }
 
+extension CGRect {
+    init(_ frame: LoomCodeFrame) { self.init(x: frame.x, y: frame.y, width: frame.width, height: frame.height) }
+}
+
+extension NSString {
+    func units(_ range: NSRange) -> [UInt16] {
+        var units = [UInt16](repeating: 0, count: range.length)
+        getCharacters(&units, range: range)
+        return units
+    }
+
+    var units: [UInt16] { units(NSRange(location: 0, length: length)) }
+}
+
 struct CodeLines {
     fileprivate let handle: CodeHandle
     let lineCount: Int

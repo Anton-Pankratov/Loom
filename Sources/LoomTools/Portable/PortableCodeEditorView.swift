@@ -163,7 +163,7 @@ public final class LoomCodeEditorView: LoomHostView {
 
     private func highlight() {
         if matches != nil { findMatches(view.runtime.value(of: "query")?.asString ?? "") }
-        highlighted = CodeTokenPages(buffer.text, syntax: language.syntax, libraries: completionSource.libraryNames)
+        highlighted = CodeTokenPages(buffer, syntax: language.syntax, libraries: completionSource.libraryNames)
         matchBrackets()
     }
 
@@ -190,7 +190,7 @@ public final class LoomCodeEditorView: LoomHostView {
         if let edit {
             (diagnostics, marks) = ([], CodeDiagnosticMarks([], in: ""))
             layoutPlan.replace(edit, in: buffer)
-            highlighted.replace(NSRange(location: edit.location, length: edit.removed), with: edit.inserted, in: buffer.text)
+            highlighted.replace(edit, in: buffer)
             matches?.replace(edit, in: buffer)
         }
         matchBrackets()

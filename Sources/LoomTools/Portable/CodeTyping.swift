@@ -28,10 +28,7 @@ struct CodeTyping {
     init(_ source: NSString, syntax: Syntax) { (self.source, self.syntax) = (source, syntax) }
 
     private func units(from start: Int = 0, to end: Int = .max) -> [UInt16] {
-        let range = NSRange(location: start, length: max(0, min(end, source.length) - start))
-        var units = [UInt16](repeating: 0, count: range.length)
-        source.getCharacters(&units, range: range)
-        return units
+        source.units(NSRange(location: start, length: max(0, min(end, source.length) - start)))
     }
 
     private func edit(_ action: Action, _ range: NSRange, _ typed: String = "") -> CodeEdit { edit(action, units(), syntax, range, typed) }
